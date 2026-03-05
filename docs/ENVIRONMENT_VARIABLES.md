@@ -89,6 +89,7 @@ If you’re not sure, start without these; use `agent check` and `docs/Transport
 ### Logging / diagnostics
 
 - `LOG_LEVEL`, `LOG_FORMAT`, `STREAMING_LOG_LEVEL`: tune verbosity per environment.
+- `LOG_IO_TRACE`: when `1` (default), OpenAI-compatible adapters (STT/LLM/TTS) log full request/response traces (`[STT INPUT]`, `[STT OUTPUT]`, `[LLM INPUT]`, `[LLM OUTPUT]`, `[TTS INPUT]`, `[TTS OUTPUT]`) for debugging. Set to `0` to disable.
 - `DIAG_ENABLE_TAPS`: enable streaming diagnostic taps (writes under `/tmp` by default; see `config/ai-agent.yaml` `streaming.diag_*`).
 
 ## Outbound calling (alpha)

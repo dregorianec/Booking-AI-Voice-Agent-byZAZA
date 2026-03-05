@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import os
 import json
 import time
 import uuid
@@ -30,6 +31,22 @@ from .base import LLMComponent, STTComponent, TTSComponent, LLMResponse
 from ..tools.registry import tool_registry
 
 logger = get_logger(__name__)
+
+# Full I/O logging for debugging: LOG_IO_TRACE=1 enables verbose request/response logs
+_LOG_IO_TRACE = str(os.environ.get("LOG_IO_TRACE", "1")).strip().lower() in ("1", "true", "yes")
+
+
+def _log_safe(d: Dict[str, Any], exclude: frozenset = frozenset({"api_key", "apikey"})) -> Dict[str, Any]:
+    """Return a copy of dict safe for logging (excludes secrets)."""
+    out = {}
+    for k, v in d.items():
+        if str(k).lower() in exclude:
+            out[k] = "(redacted)"
+        elif isinstance(v, dict):
+            out[k] = _log_safe(v, exclude)
+        else:
+            out[k] = v
+    return out
 
 
 # Shared helpers -----------------------------------------------------------------
@@ -172,6 +189,20 @@ class OpenAISTTAdapter(STTComponent):
         assert self._session
 
         merged = self._compose_options(options)
+
+        # Full I/O trace: log input
+        if _LOG_IO_TRACE:
+            logger.info(
+                "[STT INPUT]",
+                call_id=call_id,
+                component=self.component_key,
+                audio_bytes=len(audio_pcm16),
+                sample_rate_hz=sample_rate_hz,
+                url=merged.get("stt_base_url"),
+                model=merged.get("model"),
+                language=merged.get("language"),
+                response_format=merged.get("response_format"),
+            )
         api_key = merged.get("api_key")
         if not api_key:
             raise RuntimeError("OpenAI STT requires an API key")
@@ -305,9 +336,33 @@ class OpenAISTTAdapter(STTComponent):
                 merged["model"] = fallback_model
 
         if status >= 400:
+            if _LOG_IO_TRACE:
+                logger.info(
+                    "[STT OUTPUT error]",
+                    call_id=call_id,
+                    request_id=request_id,
+                    status=status,
+                    model=merged.get("model"),
+                    raw_body=(body_text or "")[:1000],
+                )
             raise RuntimeError(f"OpenAI STT request failed (status {status}): {(body_text or '')[:256]}")
 
         transcript = self._parse_transcript(body, response_format=merged.get("response_format") or "json")
+
+        # Full I/O trace: log output
+        if _LOG_IO_TRACE:
+            body_preview = (body_text or "")[:500] if body_text else ""
+            logger.info(
+                "[STT OUTPUT]",
+                call_id=call_id,
+                component=self.component_key,
+                request_id=request_id,
+                status=status,
+                latency_ms=round(latency_ms, 2),
+                raw_body_preview=body_preview,
+                parsed_transcript=transcript or "",
+                transcript_len=len(transcript or ""),
+            )
         logger.info(
             "OpenAI STT transcript received",
             call_id=call_id,
@@ -477,6 +532,21 @@ class OpenAILLMAdapter(LLMComponent):
         headers = _make_http_headers(merged)
         url = merged["chat_base_url"].rstrip("/") + "/chat/completions"
 
+        # Full I/O trace: log input
+        if _LOG_IO_TRACE:
+            logger.info(
+                "[LLM INPUT]",
+                call_id=call_id,
+                component=self.component_key,
+                url=url,
+                model=payload.get("model"),
+                temperature=payload.get("temperature"),
+                max_tokens=payload.get("max_tokens"),
+                messages_count=len(payload.get("messages", [])),
+                messages=payload.get("messages", []),
+                tools_count=len(payload.get("tools", [])),
+                tools_names=[t.get("function", {}).get("name") for t in (payload.get("tools") or [])],
+            )
         logger.debug(
             "OpenAI chat completion request",
             call_id=call_id,
@@ -523,13 +593,36 @@ class OpenAILLMAdapter(LLMComponent):
                     data = json.loads(body)
                     choices = data.get("choices") or []
                     if not choices:
+                        if _LOG_IO_TRACE:
+                            logger.info(
+                                "[LLM OUTPUT]",
+                                call_id=call_id,
+                                component=self.component_key,
+                                raw_body_preview=(body or "")[:800],
+                                parsed_choices_count=0,
+                                error="no choices in response",
+                            )
                         logger.warning("OpenAI chat completion returned no choices", call_id=call_id)
                         return ""
 
                     message = choices[0].get("message") or {}
                     content = message.get("content", "")
                     tool_calls = message.get("tool_calls") or []
-                    
+
+                    # Full I/O trace: log output
+                    if _LOG_IO_TRACE:
+                        logger.info(
+                            "[LLM OUTPUT]",
+                            call_id=call_id,
+                            component=self.component_key,
+                            raw_body_preview=(body or "")[:800],
+                            usage=data.get("usage"),
+                            content=content or "",
+                            content_len=len(content or ""),
+                            tool_calls_count=len(tool_calls),
+                            tool_calls=[{"name": tc.get("function", {}).get("name"), "id": tc.get("id")} for tc in tool_calls],
+                        )
+
                     # Log response
                     log_ctx = {
                         "call_id": call_id,
@@ -877,6 +970,19 @@ class OpenAITTSAdapter(TTSComponent):
             "response_format": response_format,
         }
 
+        # Full I/O trace: log input
+        if _LOG_IO_TRACE:
+            logger.info(
+                "[TTS INPUT]",
+                call_id=call_id,
+                component=self.component_key,
+                url=merged.get("tts_base_url"),
+                model=payload["model"],
+                voice=payload["voice"],
+                response_format=response_format,
+                text_full=text,
+                text_len=len(text or ""),
+            )
         logger.info(
             "OpenAI TTS synthesis started",
             call_id=call_id,
@@ -892,6 +998,18 @@ class OpenAITTSAdapter(TTSComponent):
                 return resp.status, raw, body_text
 
         status, data, body = await _post_tts(payload)
+
+        # Full I/O trace: log raw response
+        if _LOG_IO_TRACE:
+            logger.info(
+                "[TTS OUTPUT raw]",
+                call_id=call_id,
+                component=self.component_key,
+                status=status,
+                response_body_bytes=len(data),
+                body_preview=(body or "")[:500] if isinstance(body, str) else f"<binary {len(data)} bytes>",
+            )
+
         if status >= 400:
             body_lower = (body or "").lower()
             # Some OpenAI accounts do not have access to all TTS models. If we hit an invalid model error,
@@ -922,6 +1040,14 @@ class OpenAITTSAdapter(TTSComponent):
                 status, data, body = await _post_tts(retry_payload)
 
             if status >= 400:
+                if _LOG_IO_TRACE:
+                    logger.info(
+                        "[TTS OUTPUT error]",
+                        call_id=call_id,
+                        component=self.component_key,
+                        status=status,
+                        raw_body=(body or "")[:1000],
+                    )
                 logger.error(
                     "OpenAI TTS synthesis failed",
                     call_id=call_id,
@@ -941,6 +1067,19 @@ class OpenAITTSAdapter(TTSComponent):
             merged["target_format"]["sample_rate"],
         )
 
+        # Full I/O trace: log decoded output
+        if _LOG_IO_TRACE:
+            logger.info(
+                "[TTS OUTPUT]",
+                call_id=call_id,
+                component=self.component_key,
+                raw_audio_bytes=len(audio_bytes),
+                pcm_bytes=len(pcm_bytes),
+                source_rate=source_rate,
+                output_bytes=len(converted),
+                target_encoding=merged["target_format"]["encoding"],
+                target_sample_rate=merged["target_format"]["sample_rate"],
+            )
         logger.info(
             "OpenAI TTS synthesis completed",
             call_id=call_id,

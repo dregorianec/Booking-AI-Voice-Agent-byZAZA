@@ -148,6 +148,84 @@ cython_debug/
 logs/
 *.log
 npm-debug.log*
+sipp_*.log
+uac_*_errors.log
+uac_*_messages.log
+
+# Backup and temporary files
+*.bak
+*.bak.*
+.env.bak.*
+ai-agent.yaml.bak.*
+*.tmp
+*.swp
+*.swo
+*~
+
+# macOS specific
+.DS_Store
+.AppleDouble
+.LSOverride
+*.swp
+*.swo
+
+# IDE specific files
+.vscode/settings.json
+.vscode/launch.json
+.idea/
+*.sublime-workspace
+*.sublime-project
+
+# Temporary directories
+tmp/
+tmp_clone/
+temp/
+cache/
+
+# Strange/corrupted files
+{backup})*
+
+# Credential and sensitive files
+secrets/*.key
+secrets/*.pem
+secrets/*.crt
+secrets/*.txt
+!secrets/.gitkeep
+
+# Docker volumes and build artifacts
+docker_volumes/
+docker_build/
+
+# Admin UI build artifacts
+admin_ui/backend/node_modules/
+admin_ui/frontend/node_modules/
+admin_ui/frontend/dist/
+admin_ui/frontend/build/
+
+# Go build artifacts
+cli/bin/
+cli/dist/
+
+# Test artifacts and coverage
+htmlcov/
+.coverage.json
+test-results/
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Node/npm
+node_modules/
+package-lock.json
+npm-debug.log*
+yarn.lock
+
+# Test files (keep these but they're usually local)
+test_ws.py
+test_ws_2.py
+test_ws_origin.py
 yarn-debug.log*
 yarn-error.log*
 dev-debug.log

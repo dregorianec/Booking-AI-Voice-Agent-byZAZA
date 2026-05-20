@@ -46,6 +46,9 @@ class ContextConfig:
     provider: Optional[str] = None
     pipeline: Optional[str] = None  # Pipeline name for modular STT/LLM/TTS (e.g., local_hybrid)
     tools: Optional[list] = None  # In-call tool names for function calling
+    business: Optional[str] = None  # Lightweight tenant/business routing namespace
+    google_builtin_tools: Optional[Dict[str, Any]] = None  # Native Google Live tools, e.g. google_search
+    integration_overrides: Optional[Dict[str, Any]] = None  # Per-context integration hints for tools
     background_music: Optional[str] = None  # MOH class name for background music during calls
     
     # Phase tool configuration (Milestone 24)
@@ -151,6 +154,9 @@ class TransportOrchestrator:
                     provider=context_dict.get('provider'),
                     pipeline=context_dict.get('pipeline'),  # Modular pipeline name (e.g., local_hybrid)
                     tools=context_dict.get('tools'),  # In-call tools for function calling
+                    business=context_dict.get('business'),
+                    google_builtin_tools=context_dict.get('google_builtin_tools'),
+                    integration_overrides=context_dict.get('integration_overrides'),
                     background_music=context_dict.get('background_music'),  # MOH class for background music
                     # Phase tool configuration (Milestone 24)
                     pre_call_tools=context_dict.get('pre_call_tools'),

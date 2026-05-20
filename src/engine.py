@@ -12869,6 +12869,18 @@ class Engine:
                             tools=provider_context["tools"],
                             tools_count=len(provider_context["tools"]),
                         )
+                        business = getattr(context_config, "business", None)
+                        if isinstance(business, str) and business.strip():
+                            provider_context["business"] = business.strip()
+
+                        google_builtin_tools = getattr(context_config, "google_builtin_tools", None)
+                        if isinstance(google_builtin_tools, dict) and google_builtin_tools:
+                            provider_context["google_builtin_tools"] = dict(google_builtin_tools)
+
+                        integration_overrides = getattr(context_config, "integration_overrides", None)
+                        if isinstance(integration_overrides, dict) and integration_overrides:
+                            provider_context["integration_overrides"] = dict(integration_overrides)
+
                         # Prefer per-call provider overrides (includes pre-call enrichment variables).
                         overrides = dict(getattr(session, "provider_overrides", {}) or {})
                         prompt_override = overrides.get("prompt")

@@ -968,6 +968,35 @@ class GoogleLiveProvider(AIProviderInterface):
             except Exception as e:
                 logger.warning(f"Failed to configure tools: {e}", call_id=self._call_id, exc_info=True)
 
+        google_builtin_tools = context.get("google_builtin_tools", {}) if context else {}
+        if isinstance(google_builtin_tools, dict):
+            google_search_enabled = bool(
+                google_builtin_tools.get("google_search")
+                or google_builtin_tools.get("googleSearch")
+            )
+            if google_search_enabled:
+                tools.append({"googleSearch": {}})
+                logger.info(
+                    "Google Live native Google Search enabled for context",
+                    call_id=self._call_id,
+                )
+
+        function_declarations_count = 0
+        try:
+            for tool_block in tools:
+                if isinstance(tool_block, dict) and isinstance(tool_block.get("functionDeclarations"), list):
+                    function_declarations_count += len(tool_block.get("functionDeclarations") or [])
+        except Exception:
+            function_declarations_count = 0
+
+        if function_declarations_count == 0:
+            logger.error(
+                "P0: google_live context has no custom function tools",
+                call_id=self._call_id,
+                context_keys=sorted(list(context.keys())) if isinstance(context, dict) else [],
+                google_builtin_tools_enabled=bool(tools),
+            )
+
         # Setup message
         # Strip any accidental "models/" prefix from config to avoid models/models/...
         model_name = self._normalize_model_name(self.config.llm_model)
@@ -1049,6 +1078,7 @@ class GoogleLiveProvider(AIProviderInterface):
             model=setup_msg.get("setup", {}).get("model"),
             has_system_instruction=bool(system_prompt),
             tools_count=len(tools),
+            function_declarations_count=function_declarations_count,
             generation_config=generation_config,
         )
 
@@ -1059,6 +1089,7 @@ class GoogleLiveProvider(AIProviderInterface):
             call_id=self._call_id,
             has_system_prompt=bool(system_prompt),
             tools_count=len(tools),
+            function_declarations_count=function_declarations_count,
         )
 
     async def _send_message(self, message: Dict[str, Any]) -> None:
@@ -1143,7 +1174,17 @@ class GoogleLiveProvider(AIProviderInterface):
         else:
             payload = {}
             # Keep fields that affect conversation control.
-            for k in ("status", "message", "will_hangup", "transferred", "transfer_mode", "extension", "destination"):
+            for k in (
+                "status",
+                "message",
+                "output",
+                "error",
+                "will_hangup",
+                "transferred",
+                "transfer_mode",
+                "extension",
+                "destination",
+            ):
                 if k in result:
                     payload[k] = self._safe_jsonable(result.get(k))
             # Always provide a message string (best-effort).

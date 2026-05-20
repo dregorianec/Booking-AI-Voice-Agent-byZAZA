@@ -1,0 +1,935 @@
+openapi: 3.0.3
+info:
+  title: WhatsApp CRM Assistant API
+  version: 1.0.0
+  description: |
+    Fact-based OpenAPI draft generated from src/routes/api.routes.js.
+    Swagger UI is not wired in the app yet. See DEVELOPER_HANDOFF.md for setup notes.
+servers:
+  - url: http://localhost:3000/api
+tags:
+  - name: System
+  - name: Instances
+  - name: Clients
+  - name: Messages
+  - name: AI
+  - name: Webhook
+  - name: GreenAPI
+  - name: Analytics
+  - name: Templates
+  - name: Push
+  - name: Personalization
+  - name: Triggers
+  - name: Sequences
+  - name: Channels
+  - name: Language
+  - name: KnowledgeBase
+  - name: Payments
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Health check
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+
+  /instances:
+    get:
+      tags: [Instances]
+      summary: List businesses
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+    post:
+      tags: [Instances]
+      summary: Create business
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+
+  /instances/{id}:
+    put:
+      tags: [Instances]
+      summary: Update business settings
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InstanceUpdate"
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+    delete:
+      tags: [Instances]
+      summary: Delete business
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+
+  /clients/{instanceId}:
+    get:
+      tags: [Clients]
+      summary: List clients for business
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+
+  /clients/{instanceId}/{chatId}:
+    delete:
+      tags: [Clients]
+      summary: Delete lead
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+        - $ref: "#/components/parameters/ChatId"
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+
+  /clients/{instanceId}/{chatId}/status:
+    put:
+      tags: [Clients]
+      summary: Update lead status
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+        - $ref: "#/components/parameters/ChatId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  $ref: "#/components/schemas/LeadStatus"
+                reason:
+                  type: string
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+
+  /clients/{instanceId}/{chatId}/status-history:
+    get:
+      tags: [Clients]
+      summary: Get status history
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+        - $ref: "#/components/parameters/ChatId"
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+
+  /clients/{instanceId}/{chatId}/send-message:
+    post:
+      tags: [Clients, Channels]
+      summary: Send message to client through preferred or explicit channel
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+        - $ref: "#/components/parameters/ChatId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string }
+                channel:
+                  type: string
+                  enum: [whatsapp, telegram, email, vk, max]
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+
+  /clients/{instanceId}/{chatId}/tags:
+    put:
+      tags: [Clients]
+      summary: Update lead tags
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+        - $ref: "#/components/parameters/ChatId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tags]
+              properties:
+                tags:
+                  type: array
+                  items: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+
+  /messages/{instanceId}/{chatId}:
+    get:
+      tags: [Messages]
+      summary: Get conversation messages
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+        - $ref: "#/components/parameters/ChatId"
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+
+  /stats/{instanceId}:
+    get:
+      tags: [Analytics]
+      summary: Dashboard stats
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+
+  /simulate:
+    post:
+      tags: [AI]
+      summary: Simulate AI response
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                message: { type: string }
+                history:
+                  type: array
+                  items: { type: object }
+                instanceId: { type: integer }
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+
+  /webhook:
+    get:
+      tags: [Webhook]
+      summary: Webhook reachability test
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+    post:
+      tags: [Webhook]
+      summary: GREEN-API incoming webhook
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+
+  /green-api/status/{instanceId}:
+    get:
+      tags: [GreenAPI]
+      summary: Get GREEN-API state and WhatsApp settings
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+        - name: force
+          in: query
+          schema: { type: string, enum: ["1"] }
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+
+  /green-api/qr/{instanceId}:
+    get:
+      tags: [GreenAPI]
+      summary: Get WhatsApp QR code
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+
+  /green-api/setup-webhook/{instanceId}:
+    post:
+      tags: [GreenAPI]
+      summary: Configure GREEN-API webhook
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                webhookUrl: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+
+  /green-api/logout/{instanceId}:
+    post:
+      tags: [GreenAPI]
+      summary: Logout GREEN-API instance
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+
+  /green-api/reboot/{instanceId}:
+    post:
+      tags: [GreenAPI]
+      summary: Reboot GREEN-API instance
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+
+  /ai/summary/{instanceId}/{chatId}:
+    post:
+      tags: [AI]
+      summary: Generate conversation summary
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+        - $ref: "#/components/parameters/ChatId"
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+
+  /ai/next-step/{instanceId}/{chatId}:
+    post:
+      tags: [AI]
+      summary: Generate manager next-step suggestion
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+        - $ref: "#/components/parameters/ChatId"
+      responses:
+        "200": { $ref: "#/components/responses/JsonSuccess" }
+
+  /analytics/funnel/{instanceId}:
+    get:
+      tags: [Analytics]
+      summary: Funnel transitions and bottlenecks
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /analytics/avg-time/{instanceId}:
+    get:
+      tags: [Analytics]
+      summary: Average time per lead status
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /analytics/export/{instanceId}:
+    get:
+      tags: [Analytics]
+      summary: Export leads as CSV or XLSX
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+        - name: format
+          in: query
+          schema: { type: string, enum: [csv, xlsx], default: csv }
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+      responses: { "200": { description: File download } }
+  /analytics/activity-heatmap/{instanceId}:
+    get:
+      tags: [Analytics]
+      summary: Activity heatmap
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /analytics/messages-over-time/{instanceId}:
+    get:
+      tags: [Analytics]
+      summary: Message counts over time
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+        - name: days
+          in: query
+          schema: { type: integer, default: 30 }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /analytics/channel-breakdown/{instanceId}:
+    get:
+      tags: [Analytics]
+      summary: Channel message breakdown
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /analytics/response-times/{instanceId}:
+    get:
+      tags: [Analytics]
+      summary: Bot response times
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /analytics/smart-summary/{instanceId}:
+    get:
+      tags: [Analytics]
+      summary: Business KPI summary
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /analytics/leads-over-time/{instanceId}:
+    get:
+      tags: [Analytics]
+      summary: Lead counts over time
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+        - name: days
+          in: query
+          schema: { type: integer, default: 30 }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /analytics/forecast/{instanceId}:
+    get:
+      tags: [Analytics]
+      summary: Revenue forecast
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+
+  /templates/{instanceId}:
+    get:
+      tags: [Templates]
+      summary: List quick reply templates
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+    post:
+      tags: [Templates]
+      summary: Create quick reply template
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label, text]
+              properties:
+                label: { type: string }
+                text: { type: string }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+
+  /templates/{instanceId}/{templateId}:
+    delete:
+      tags: [Templates]
+      summary: Delete quick reply template
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+        - name: templateId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+
+  /push/vapid-public-key:
+    get:
+      tags: [Push]
+      summary: Get VAPID public key
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /push/subscribe:
+    post:
+      tags: [Push]
+      summary: Subscribe browser push endpoint
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /push/unsubscribe:
+    post:
+      tags: [Push]
+      summary: Unsubscribe browser push endpoint
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint]
+              properties:
+                endpoint: { type: string }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /push/test:
+    post:
+      tags: [Push]
+      summary: Send test push
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                instanceId: { type: integer }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+
+  /personalization/profile/{instanceId}/{chatId}:
+    get:
+      tags: [Personalization]
+      summary: Get client profile
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }, { $ref: "#/components/parameters/ChatId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+    post:
+      tags: [Personalization]
+      summary: Rebuild client profile
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }, { $ref: "#/components/parameters/ChatId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /personalization/contact-time/{instanceId}/{chatId}:
+    get:
+      tags: [Personalization]
+      summary: Get optimal contact time
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }, { $ref: "#/components/parameters/ChatId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /personalization/offer/{instanceId}/{chatId}:
+    post:
+      tags: [Personalization]
+      summary: Generate personalized offer
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }, { $ref: "#/components/parameters/ChatId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /personalization/pricing/{instanceId}/{chatId}:
+    get:
+      tags: [Personalization]
+      summary: Get dynamic pricing
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }, { $ref: "#/components/parameters/ChatId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+
+  /triggers/{instanceId}:
+    get:
+      tags: [Triggers]
+      summary: List triggers
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+    post:
+      tags: [Triggers]
+      summary: Create trigger
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      requestBody: { $ref: "#/components/requestBodies/AnyJson" }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /triggers/{instanceId}/{triggerId}:
+    put:
+      tags: [Triggers]
+      summary: Update trigger
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }, { $ref: "#/components/parameters/TriggerId" }]
+      requestBody: { $ref: "#/components/requestBodies/AnyJson" }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+    delete:
+      tags: [Triggers]
+      summary: Delete trigger
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }, { $ref: "#/components/parameters/TriggerId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /triggers/{instanceId}/log:
+    get:
+      tags: [Triggers]
+      summary: Trigger execution log
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+
+  /sequences/{instanceId}:
+    get:
+      tags: [Sequences]
+      summary: List sequences
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+    post:
+      tags: [Sequences]
+      summary: Create sequence
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      requestBody: { $ref: "#/components/requestBodies/AnyJson" }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /sequences/{instanceId}/{seqId}:
+    put:
+      tags: [Sequences]
+      summary: Update sequence
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }, { $ref: "#/components/parameters/SeqId" }]
+      requestBody: { $ref: "#/components/requestBodies/AnyJson" }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+    delete:
+      tags: [Sequences]
+      summary: Delete sequence
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }, { $ref: "#/components/parameters/SeqId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /sequences/{instanceId}/{seqId}/steps:
+    get:
+      tags: [Sequences]
+      summary: List sequence steps
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }, { $ref: "#/components/parameters/SeqId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+    post:
+      tags: [Sequences]
+      summary: Add sequence step
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }, { $ref: "#/components/parameters/SeqId" }]
+      requestBody: { $ref: "#/components/requestBodies/AnyJson" }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /sequences/{instanceId}/{seqId}/steps/{stepId}:
+    put:
+      tags: [Sequences]
+      summary: Update sequence step
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }, { $ref: "#/components/parameters/SeqId" }, { $ref: "#/components/parameters/StepId" }]
+      requestBody: { $ref: "#/components/requestBodies/AnyJson" }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+    delete:
+      tags: [Sequences]
+      summary: Delete sequence step
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }, { $ref: "#/components/parameters/SeqId" }, { $ref: "#/components/parameters/StepId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /sequences/{instanceId}/{seqId}/assign/{chatId}:
+    post:
+      tags: [Sequences]
+      summary: Assign client to sequence
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }, { $ref: "#/components/parameters/SeqId" }, { $ref: "#/components/parameters/ChatId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /sequences/{instanceId}/{seqId}/bulk-assign:
+    post:
+      tags: [Sequences]
+      summary: Bulk assign clients to sequence
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }, { $ref: "#/components/parameters/SeqId" }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [chatIds]
+              properties:
+                chatIds:
+                  type: array
+                  items: { type: string }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+
+  /channels/{instanceId}/status:
+    get:
+      tags: [Channels]
+      summary: Channel status
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /channels/{instanceId}/telegram/test:
+    post:
+      tags: [Channels]
+      summary: Test/restart Telegram channel
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /channels/{instanceId}/email/test:
+    post:
+      tags: [Channels]
+      summary: Test Email SMTP channel
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /channels/{instanceId}/vk/test:
+    post:
+      tags: [Channels]
+      summary: Test/restart VK channel
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /channels/{instanceId}/max/test:
+    post:
+      tags: [Channels]
+      summary: Test/restart MAX channel
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+
+  /language/detect:
+    post:
+      tags: [Language]
+      summary: Detect language
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                text: { type: string }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /language/translate:
+    post:
+      tags: [Language]
+      summary: Translate text
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                text: { type: string }
+                from: { type: string }
+                to: { type: string }
+                instanceId: { type: integer }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+
+  /knowledge-base/{instanceId}:
+    get:
+      tags: [KnowledgeBase]
+      summary: List knowledge base files and stats
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /knowledge-base/{instanceId}/upload:
+    post:
+      tags: [KnowledgeBase]
+      summary: Upload one or many knowledge base documents
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                files:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+                file:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /knowledge-base/{instanceId}/upload-status/{jobId}:
+    get:
+      tags: [KnowledgeBase]
+      summary: Get queued upload job status
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+        - name: jobId
+          in: path
+          required: true
+          schema: { type: string }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /knowledge-base/{instanceId}/{fileId}:
+    delete:
+      tags: [KnowledgeBase]
+      summary: Delete knowledge base file
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+        - name: fileId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /knowledge-base/{instanceId}/search:
+    post:
+      tags: [KnowledgeBase]
+      summary: Search knowledge base
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query: { type: string }
+                searchType: { type: string, enum: [keyword, vector, hybrid], default: hybrid }
+                k: { type: integer, default: 5 }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /knowledge-base/{instanceId}/rebuild-embeddings:
+    post:
+      tags: [KnowledgeBase]
+      summary: Rebuild embeddings for current instance documents
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /knowledge-base/{instanceId}/stats:
+    get:
+      tags: [KnowledgeBase]
+      summary: Knowledge base stats
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /knowledge-base/{instanceId}/document/{kbId}/chunks:
+    get:
+      tags: [KnowledgeBase]
+      summary: List document chunks
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+        - name: kbId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /knowledge-base/{instanceId}/chunks/{chunkId}:
+    put:
+      tags: [KnowledgeBase]
+      summary: Update chunk
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+        - name: chunkId
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string }
+                section: { type: string }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+    delete:
+      tags: [KnowledgeBase]
+      summary: Delete chunk
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+        - name: chunkId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /knowledge-base/{instanceId}/analytics:
+    get:
+      tags: [KnowledgeBase]
+      summary: RAG search analytics
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /knowledge-base/{instanceId}/migrate-embeddings:
+    post:
+      tags: [KnowledgeBase]
+      summary: Recreate vector table and reindex embeddings
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dimensions]
+              properties:
+                dimensions: { type: integer, minimum: 1 }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /knowledge-base/{instanceId}/versions/{originalName}:
+    get:
+      tags: [KnowledgeBase]
+      summary: Get document version history
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+        - name: originalName
+          in: path
+          required: true
+          schema: { type: string }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+
+  /payments/{instanceId}:
+    get:
+      tags: [Payments]
+      summary: List payments for instance
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /payments/{instanceId}/create:
+    post:
+      tags: [Payments]
+      summary: Create YooKassa payment link
+      parameters: [{ $ref: "#/components/parameters/InstanceId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [chatId, amount]
+              properties:
+                chatId: { type: string }
+                amount: { type: number }
+                description: { type: string }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+  /payments/webhook:
+    post:
+      tags: [Payments]
+      summary: YooKassa payment webhook
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses: { "200": { $ref: "#/components/responses/JsonSuccess" } }
+
+components:
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer }
+    InstanceId:
+      name: instanceId
+      in: path
+      required: true
+      schema: { type: integer }
+    ChatId:
+      name: chatId
+      in: path
+      required: true
+      description: URL-encoded chat id
+      schema: { type: string }
+    TriggerId:
+      name: triggerId
+      in: path
+      required: true
+      schema: { type: integer }
+    SeqId:
+      name: seqId
+      in: path
+      required: true
+      schema: { type: integer }
+    StepId:
+      name: stepId
+      in: path
+      required: true
+      schema: { type: integer }
+  requestBodies:
+    AnyJson:
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: true
+  responses:
+    JsonSuccess:
+      description: JSON response
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: true
+            properties:
+              success:
+                type: boolean
+              error:
+                type: string
+  schemas:
+    LeadStatus:
+      type: string
+      enum: [new, qualified, audit, offer, booked, junk]
+    InstanceUpdate:
+      type: object
+      additionalProperties: true
+      properties:
+        name: { type: string }
+        greenApiInstance: { type: string }
+        greenApiToken: { type: string }
+        greenApiUrl: { type: string }
+        aiProvider: { type: string, enum: [yandex], description: AITunnel chat provider }
+        yandexGptKey: { type: string }
+        yandexGptFolderId: { type: string }
+        yandexGptModelUri: { type: string }
+        aiTemperature: { type: string }
+        aiResponseFormat: { type: string }
+        systemPrompt: { type: string }
+        yclientsLink: { type: string }
+        crmIntegration: { type: string, enum: [none, amo, bitrix24] }
+        amoCrmDomain: { type: string }
+        amoCrmAccessToken: { type: string }
+        bitrix24WebhookUrl: { type: string }
+        followUpEnabled: { type: integer }
+        followUpDelay: { type: string }
+        followUpText: { type: string }
+        isActive: { type: integer }
+        telegramBotToken: { type: string }
+        telegramBotUsername: { type: string }
+        emailSmtpHost: { type: string }
+        emailSmtpPort: { type: string }
+        emailSmtpUser: { type: string }
+        emailSmtpPass: { type: string }
+        emailImapHost: { type: string }
+        emailImapPort: { type: string }
+        emailImapUser: { type: string }
+        emailImapPass: { type: string }
+        emailFromName: { type: string }
+        defaultLanguage: { type: string }
+        autoTranslate: { type: integer }
+        dynamicPricingEnabled: { type: integer }
+        dynamicPricingRules: { type: string }
+        smartTriggersEnabled: { type: integer }
+        vkGroupToken: { type: string }
+        vkGroupId: { type: string }
+        vkGroupName: { type: string }
+        maxBotToken: { type: string }
+        maxBotName: { type: string }
+        maxBotUsername: { type: string }
+        salesGoal: { type: string, enum: [call, payment, human_handoff, booking] }
+        yookassaShopId: { type: string }
+        yookassaSecretKey: { type: string }

@@ -183,3 +183,22 @@ services:
       # Note: UVICORN_HOST, UVICORN_PORT, JWT_SECRET, TZ are loaded from .env via env_file
       # Do NOT add them here with ${VAR:-default} - it prevents UI env changes from taking effect
     restart: unless-stopped
+
+  whatsapp_crm:
+    image: asterisk-ai-voice-agent-whatsapp-crm:latest
+    pull_policy: build
+    build:
+      context: ./whatsapp_crm
+      dockerfile: Dockerfile
+      network: host
+    container_name: whatsapp_crm
+    ports:
+      - "3010:3010"
+    env_file:
+      - ./whatsapp_crm/.env
+    environment:
+      - PORT=3010
+      - CRM_DB_PATH=/app/data/crm_v2.db
+    volumes:
+      - ./data/whatsapp_crm:/app/data
+    restart: unless-stopped

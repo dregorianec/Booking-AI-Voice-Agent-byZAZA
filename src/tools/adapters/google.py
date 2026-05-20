@@ -4,6 +4,7 @@ Google Gemini Live API adapter for tool calling.
 Handles translation between unified tool format and Google's function calling format.
 """
 
+import copy
 from typing import Dict, Any, List
 from src.tools.registry import ToolRegistry
 from src.tools.context import ToolExecutionContext
@@ -11,6 +12,56 @@ import structlog
 import json
 
 logger = structlog.get_logger(__name__)
+
+_UNSUPPORTED_GOOGLE_SCHEMA_KEYS = {
+    "$defs",
+    "$id",
+    "$schema",
+    "additionalProperties",
+    "allOf",
+    "anyOf",
+    "const",
+    "default",
+    "dependentRequired",
+    "examples",
+    "if",
+    "not",
+    "oneOf",
+    "patternProperties",
+    "then",
+    "unevaluatedProperties",
+}
+
+
+def _sanitize_google_schema(schema: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Convert generic JSON Schema into the smaller Schema subset accepted by Gemini Live.
+
+    MCP servers often expose Draft JSON Schema fields like `additionalProperties`.
+    Gemini Live rejects those in setup with close code 1007, so strip unsupported keys
+    recursively before function declarations are sent.
+    """
+    if not isinstance(schema, dict):
+        return {"type": "object"}
+
+    def clean(value: Any) -> Any:
+        if isinstance(value, dict):
+            out: Dict[str, Any] = {}
+            for key, child in value.items():
+                if key in _UNSUPPORTED_GOOGLE_SCHEMA_KEYS:
+                    continue
+                out[key] = clean(child)
+            return out
+        if isinstance(value, list):
+            return [clean(item) for item in value]
+        return value
+
+    sanitized = clean(copy.deepcopy(schema))
+    if not isinstance(sanitized, dict):
+        return {"type": "object"}
+    if sanitized.get("type") is None:
+        sanitized["type"] = "object"
+    return sanitized
 
 
 class GoogleToolAdapter:
@@ -66,20 +117,17 @@ class GoogleToolAdapter:
                 # Use input_schema if available (e.g., MCP tools), otherwise build from parameters
                 if isinstance(definition.input_schema, dict) and definition.input_schema:
                     # MCP tools and others with raw JSON schema
-                    schema = definition.input_schema.copy()
-                    if schema.get("type") is None:
-                        schema["type"] = "object"
-                    parameters = schema
+                    parameters = _sanitize_google_schema(definition.input_schema)
                 else:
                     # Built-in tools with ToolParameter list
                     required_params = [p.name for p in definition.parameters if p.required]
-                    parameters = {
+                    parameters = _sanitize_google_schema({
                         "type": "object",
                         "properties": {
                             p.name: p.to_dict()
                             for p in definition.parameters
                         },
-                    }
+                    })
                     # Only include 'required' if there are required parameters
                     # Empty required arrays can cause 1008 policy violations with Google Live API
                     if required_params:
@@ -129,20 +177,17 @@ class GoogleToolAdapter:
             # Use input_schema if available (e.g., MCP tools), otherwise build from parameters
             if isinstance(definition.input_schema, dict) and definition.input_schema:
                 # MCP tools and others with raw JSON schema
-                schema = definition.input_schema.copy()
-                if schema.get("type") is None:
-                    schema["type"] = "object"
-                parameters = schema
+                parameters = _sanitize_google_schema(definition.input_schema)
             else:
                 # Built-in tools with ToolParameter list
                 required_params = [p.name for p in definition.parameters if p.required]
-                parameters = {
+                parameters = _sanitize_google_schema({
                     "type": "object",
                     "properties": {
                         p.name: p.to_dict()
                         for p in definition.parameters
                     },
-                }
+                })
                 # Only include 'required' if there are required parameters
                 # Empty required arrays can cause 1008 policy violations with Google Live API
                 if required_params:

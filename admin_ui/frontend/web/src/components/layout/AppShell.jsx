@@ -16,6 +16,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageCircle,
   Mic2,
   Network,
   PanelLeftClose,
@@ -37,6 +38,7 @@ import { ChangePasswordModal } from "@/components/auth/ChangePasswordModal";
 import { ProtectedPage } from "@/components/auth/Protected";
 import { Card, PillButton } from "@/components/ui/core";
 import { api } from "@/lib/api";
+import { getWhatsAppCrmUrl } from "@/lib/config";
 import { cn } from "@/lib/utils";
 
 const NAVIGATION = [
@@ -47,6 +49,7 @@ const NAVIGATION = [
       { name: "Call History", path: "/history", icon: History },
       { name: "Call Scheduling", path: "/scheduling", icon: Calendar },
       { name: "Setup Wizard", path: "/wizard", icon: Wrench },
+      { name: "WhatsApp CRM", path: "/whatsapp-crm", icon: MessageCircle, external: true, externalUrl: getWhatsAppCrmUrl },
     ],
   },
   {
@@ -201,10 +204,11 @@ export function AppShell({ children }) {
                   );
 
                   if (item.external) {
+                    const href = item.externalUrl ? item.externalUrl() : item.path;
                     return (
                       <a
                         key={item.path}
-                        href={item.path}
+                        href={href}
                         target="_blank"
                         rel="noreferrer"
                         className={cn(

@@ -63,7 +63,7 @@ export default function AsteriskPage() {
             <div className="grid gap-4 md:grid-cols-2">
               <Stat label="Mode" value={statusQuery.data?.mode || "unknown"} />
               <Stat label="ARI Reachable" value={live.ari_reachable ? "Yes" : "No"} />
-              <Stat label="Version" value={live.asterisk_version || "—"} />
+              <Stat label="Version" value={live.asterisk_version || live.ari_version || "—"} />
               <Stat label="App Registered" value={live.app_registered ? "Yes" : "No"} />
               <Stat label="Startup Time" value={formatDateTime(live.uptime)} />
               <Stat label="Last Reload" value={formatDateTime(live.last_reload)} />

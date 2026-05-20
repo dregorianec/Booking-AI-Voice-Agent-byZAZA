@@ -447,6 +447,35 @@ def _ai_engine_sessions_stats_urls() -> List[str]:
     return out
 
 
+def _ai_engine_health_urls() -> List[str]:
+    urls: List[str] = []
+    env_url = (
+        os.getenv("HEALTH_CHECK_AI_ENGINE_URL")
+        or _dotenv_value("HEALTH_CHECK_AI_ENGINE_URL")
+        or os.getenv("AI_ENGINE_HEALTH_URL")
+        or _dotenv_value("AI_ENGINE_HEALTH_URL")
+        or ""
+    ).strip()
+    if env_url:
+        base = env_url[:-7] if env_url.rstrip("/").endswith("/health") else env_url.rstrip("/")
+        urls.append(base.rstrip("/") + "/health")
+    urls.extend(
+        [
+            "http://127.0.0.1:15000/health",
+            "http://ai_engine:15000/health",
+            "http://ai-engine:15000/health",
+            "http://host.docker.internal:15000/health",
+        ]
+    )
+    seen = set()
+    out: List[str] = []
+    for url in urls:
+        if url and url not in seen:
+            seen.add(url)
+            out.append(url)
+    return out
+
+
 def _find_compose_service_container(client, service: str):
     """
     Find a container by compose service name in a robust way.
@@ -467,6 +496,63 @@ def _find_compose_service_container(client, service: str):
     except Exception:
         pass
     return None
+
+
+async def _fetch_ai_engine_health() -> Optional[dict]:
+    """
+    Fetch AI Engine /health from the Admin UI context.
+
+    Dashboard Asterisk status should not depend only on direct ARI access from
+    admin_ui. In common host-Asterisk deployments, ai_engine runs with the
+    correct network namespace while admin_ui does not, so ai_engine's own
+    ari_connected flag is the most reliable live signal.
+    """
+    import httpx
+    import json
+
+    headers = {}
+    token = _get_health_api_token()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            for url in _ai_engine_health_urls():
+                try:
+                    resp = await client.get(url, headers=headers)
+                    if resp.status_code == 200:
+                        return resp.json()
+                except httpx.ConnectError:
+                    continue
+                except Exception:
+                    continue
+    except Exception:
+        pass
+
+    def _exec_fetch_sync() -> Optional[dict]:
+        try:
+            client = docker.from_env()
+            container = _find_compose_service_container(client, "ai_engine")
+            if not container:
+                return None
+            cmd = (
+                "python3 -c 'import json,urllib.request; "
+                "print(json.dumps(json.load(urllib.request.urlopen(\"http://127.0.0.1:15000/health\"))))'"
+            )
+            code, out = container.exec_run(["sh", "-lc", cmd])
+            if code != 0:
+                return None
+            text = out.decode("utf-8", errors="replace").strip()
+            return json.loads(text) if text else None
+        except Exception:
+            return None
+
+    import asyncio
+
+    try:
+        return await asyncio.to_thread(_exec_fetch_sync)
+    except Exception:
+        return None
 
 
 async def _fetch_ai_engine_sessions_stats() -> Optional[dict]:
@@ -1468,6 +1554,19 @@ async def get_system_health():
                         last_error = f"{type(e).__name__}: {str(e)}"
                         continue
 
+            fallback_health = await _fetch_ai_engine_health()
+            if isinstance(fallback_health, dict):
+                return {
+                    "status": "connected",
+                    "details": fallback_health,
+                    "probe": {
+                        "selected": "docker_exec:ai_engine",
+                        "attempted": candidates,
+                        "error": last_error,
+                    },
+                    "warning": "Connected via AI Engine container fallback.",
+                }
+
             return {
                 "status": "error",
                 "details": {"error": last_error or "Unreachable"},
@@ -1487,7 +1586,16 @@ async def get_system_health():
     import asyncio
     local_ai, ai_engine = await asyncio.gather(check_local_ai(), check_ai_engine())
 
+    ai_engine_ok = ai_engine.get("status") == "connected"
+    local_ai_ok = local_ai.get("status") == "connected"
+
     return {
+        "status": "healthy" if ai_engine_ok else "error",
+        "summary": {
+            "ai_engine_connected": ai_engine_ok,
+            "local_ai_connected": local_ai_ok,
+            "local_ai_required": False,
+        },
         "local_ai_server": local_ai,
         "ai_engine": ai_engine
     }
@@ -1534,6 +1642,7 @@ async def get_directory_health():
             "status": "unknown",
             "configured_path": ast_media_dir,
             "expected_path": container_media_dir,
+            "effective_path": ast_media_dir or container_media_dir,
             "message": ""
         },
         "host_directory": {
@@ -1566,6 +1675,9 @@ async def get_directory_health():
         else:
             checks["media_dir_configured"]["status"] = "warning"
             checks["media_dir_configured"]["message"] = "Missing 'ai-generated' subdirectory in path"
+    elif os.path.exists(container_media_dir):
+        checks["media_dir_configured"]["status"] = "ok"
+        checks["media_dir_configured"]["message"] = "Using default media directory"
     else:
         checks["media_dir_configured"]["status"] = "error"
         checks["media_dir_configured"]["message"] = "AST_MEDIA_DIR not set in environment"
@@ -4618,12 +4730,28 @@ async def asterisk_status():
     live = {
         "ari_reachable": False,
         "asterisk_version": None,
+        "ari_version": None,
         "uptime": None,
         "last_reload": None,
         "app_registered": False,
         "app_name": _resolve_app_name(),
         "modules": {},
+        "active_channels": 0,
+        "source": "direct",
     }
+
+    ai_health = await _fetch_ai_engine_health()
+    if isinstance(ai_health, dict):
+        live["ai_engine_reachable"] = True
+        live["ai_engine_status"] = ai_health.get("status")
+        live["active_channels"] = int(ai_health.get("asterisk_channels") or ai_health.get("active_calls") or 0)
+        if ai_health.get("ari_connected") is True:
+            live["ari_reachable"] = True
+            live["ari_version"] = "Connected via AI Engine"
+            live["app_registered"] = True
+            live["source"] = "ai_engine_health"
+    else:
+        live["ai_engine_reachable"] = False
 
     if not settings.get("username") or not settings.get("password"):
         return {"mode": mode, "manifest": manifest, "live": live}
@@ -4640,7 +4768,9 @@ async def asterisk_status():
                 if resp.status_code == 200:
                     data = resp.json()
                     live["ari_reachable"] = True
+                    live["source"] = "direct"
                     live["asterisk_version"] = (data.get("system") or {}).get("version")
+                    live["ari_version"] = live["asterisk_version"]
                     live["uptime"] = (data.get("status") or {}).get("startup_time")
                     live["last_reload"] = (data.get("status") or {}).get("last_reload_time")
             except Exception:

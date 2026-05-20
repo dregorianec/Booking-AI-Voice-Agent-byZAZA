@@ -4,6 +4,7 @@ import {
   Activity,
   FolderCheck,
   HardDrive,
+  MessageCircle,
   Phone,
   RefreshCw,
   Server,
@@ -15,11 +16,26 @@ import { toast } from "sonner";
 import { Card, PillButton } from "@/components/ui/core";
 import { Banner, LoadingBlock, PageHeader, RefreshButton } from "@/components/ui/shell";
 import { api } from "@/lib/api";
+import { getWhatsAppCrmUrl } from "@/lib/config";
 import {
   formatBytes,
   formatNumber,
   formatPercent,
 } from "@/lib/formatters";
+
+const AAVA_CONTAINER_NAMES = [
+  "admin_ui",
+  "ai_engine",
+  "local_ai_server",
+  "updater-runner",
+];
+
+function isAavaContainer(container) {
+  const name = container?.name || "";
+  const image = container?.image || "";
+  return AAVA_CONTAINER_NAMES.some((serviceName) => name.includes(serviceName))
+    || image.includes("asterisk-ai-voice-agent");
+}
 
 export default function DashboardPage() {
   const navigate = useNavigate();
@@ -99,14 +115,14 @@ export default function DashboardPage() {
   const containers = dashboardQuery.data?.containers ?? [];
 
   const activeCalls = useMemo(() => {
-    const aiEngine = Array.isArray(containers)
-      ? containers.find((container) => container.name?.includes("ai_engine"))
-      : null;
+    const projectContainers = Array.isArray(containers)
+      ? containers.filter(isAavaContainer)
+      : [];
+    const aiEngine = projectContainers.find((container) => container.name?.includes("ai_engine"));
     return {
       aiEngine,
-      runningContainers: Array.isArray(containers)
-        ? containers.filter((container) => container.status === "running").length
-        : 0,
+      projectContainers,
+      runningContainers: projectContainers.filter((container) => container.status === "running").length,
     };
   }, [containers]);
 
@@ -177,6 +193,12 @@ export default function DashboardPage() {
               <span className="flex items-center gap-2">
                 <RefreshCw size={14} />
                 Reload Engine
+              </span>
+            </PillButton>
+            <PillButton onClick={() => window.open(getWhatsAppCrmUrl(), "_blank", "noopener,noreferrer")}>
+              <span className="flex items-center gap-2">
+                <MessageCircle size={14} />
+                Перейти в WhatsApp CRM
               </span>
             </PillButton>
           </>
@@ -288,7 +310,7 @@ export default function DashboardPage() {
             <TopologyNode
               label="Containers"
               value={formatNumber(activeCalls.runningContainers)}
-              detail={`${formatNumber(Array.isArray(containers) ? containers.length : 0)} configured services`}
+              detail={`${formatNumber(activeCalls.projectContainers.length)} AVA containers`}
             />
           </div>
         </Card>
@@ -327,7 +349,7 @@ export default function DashboardPage() {
               />
               <SnapshotRow
                 label="Local AI"
-                value={containers.some((item) => item.name?.includes("local_ai_server") && item.status === "running") ? "Running" : "Stopped"}
+                value={activeCalls.projectContainers.some((item) => item.name?.includes("local_ai_server") && item.status === "running") ? "Running" : "Stopped"}
               />
               <SnapshotRow
                 label="Default Provider"

@@ -114,6 +114,11 @@ if (import.meta.env.DEV) {
 }
 const tree = buildRouteTree(__dirname);
 const notFound = route('*?', './__create/not-found.tsx');
-const routes = [...generateRoutes(tree), notFound];
+const routes = [
+	route('env', './system-env/route.jsx'),
+	route('logs', './system-logs/route.jsx'),
+	...generateRoutes(tree),
+	notFound,
+];
 
 export default routes;

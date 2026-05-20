@@ -1,0 +1,305 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+    /* ═══════════════════════════════════════════
+       Dark Neumorphism Design Tokens
+       ═══════════════════════════════════════════ */
+
+    /* Base surface palette */
+    --neu-base: #2a2a2e;
+    --neu-surface: #303035;
+    --neu-surface-2: #353539;
+    --neu-surface-3: #3a3a3f;
+
+    /* Shadow components */
+    --neu-shadow-dark: rgba(0, 0, 0, 0.50);
+    --neu-shadow-light: rgba(255, 255, 255, 0.05);
+    --neu-shadow-dark-strong: rgba(0, 0, 0, 0.65);
+    --neu-shadow-light-strong: rgba(255, 255, 255, 0.08);
+
+    /* Accent colors */
+    --accent: #00c2ff;
+    --accent-hover: #33d1ff;
+    --accent-glow: rgba(0, 194, 255, 0.25);
+    --accent-subtle: rgba(0, 194, 255, 0.08);
+    --accent-2: #6c5ce7;
+    --accent-2-glow: rgba(108, 92, 231, 0.25);
+
+    /* Text */
+    --text-primary: #f0f0f0;
+    --text-secondary: #a0a0a8;
+    --text-muted: #6a6a72;
+
+    /* Semantic */
+    --color-danger: #ef4444;
+    --color-warning: #f59e0b;
+    --color-success: #22c55e;
+    --color-info: #3b82f6;
+
+    /* Neumorphic shadow presets */
+    --shadow-raised:
+        6px 6px 12px var(--neu-shadow-dark),
+        -6px -6px 12px var(--neu-shadow-light);
+    --shadow-raised-sm:
+        3px 3px 6px var(--neu-shadow-dark),
+        -3px -3px 6px var(--neu-shadow-light);
+    --shadow-raised-lg:
+        10px 10px 20px var(--neu-shadow-dark),
+        -10px -10px 20px var(--neu-shadow-light);
+    --shadow-inset:
+        inset 3px 3px 6px var(--neu-shadow-dark),
+        inset -3px -3px 6px var(--neu-shadow-light);
+    --shadow-inset-sm:
+        inset 2px 2px 4px var(--neu-shadow-dark),
+        inset -2px -2px 4px var(--neu-shadow-light);
+    --shadow-hover:
+        8px 8px 16px var(--neu-shadow-dark-strong),
+        -8px -8px 16px var(--neu-shadow-light-strong);
+    --shadow-pressed:
+        inset 4px 4px 8px var(--neu-shadow-dark),
+        inset -4px -4px 8px var(--neu-shadow-light);
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background-color: var(--neu-base);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+/* ═══════════════════════════════════════════
+   Custom Scrollbar (neumorphic)
+   ═══════════════════════════════════════════ */
+::-webkit-scrollbar {
+    width: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: var(--neu-base);
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--neu-surface-3);
+    border-radius: 3px;
+    box-shadow: inset 1px 1px 2px var(--neu-shadow-light), inset -1px -1px 2px var(--neu-shadow-dark);
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--text-muted);
+}
+
+/* ═══════════════════════════════════════════
+   Neumorphic Utility Classes
+   ═══════════════════════════════════════════ */
+@layer utilities {
+    .neu-raised {
+        background: var(--neu-surface);
+        box-shadow: var(--shadow-raised);
+        border-radius: 16px;
+    }
+    .neu-raised-sm {
+        background: var(--neu-surface);
+        box-shadow: var(--shadow-raised-sm);
+        border-radius: 12px;
+    }
+    .neu-raised-lg {
+        background: var(--neu-surface);
+        box-shadow: var(--shadow-raised-lg);
+        border-radius: 20px;
+    }
+    .neu-inset {
+        background: var(--neu-base);
+        box-shadow: var(--shadow-inset);
+        border-radius: 12px;
+    }
+    .neu-inset-sm {
+        background: var(--neu-base);
+        box-shadow: var(--shadow-inset-sm);
+        border-radius: 10px;
+    }
+    .neu-flat {
+        background: var(--neu-surface);
+        border-radius: 14px;
+    }
+    .neu-glow {
+        box-shadow: 0 0 20px var(--accent-glow), var(--shadow-raised);
+    }
+}
+
+/* ═══════════════════════════════════════════
+   Component Classes (Neumorphic)
+   ═══════════════════════════════════════════ */
+@layer components {
+    /* ── Input / Textarea ────────────────── */
+    .input {
+        @apply w-full px-4 py-3 rounded-xl outline-none transition-all duration-300;
+        background: var(--neu-base);
+        box-shadow: var(--shadow-inset);
+        color: var(--text-primary);
+        border: 1px solid transparent;
+    }
+    .input::placeholder {
+        color: var(--text-muted);
+    }
+    .input:focus {
+        border-color: var(--accent);
+        box-shadow: var(--shadow-inset), 0 0 0 2px var(--accent-glow);
+    }
+
+    /* ── Label ───────────────────────────── */
+    .label {
+        @apply block text-sm font-medium mb-2;
+        color: var(--text-secondary);
+    }
+
+    /* ── Primary Button ──────────────────── */
+    .btn-primary {
+        @apply flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-semibold transition-all duration-300;
+        background: var(--accent);
+        color: #ffffff;
+        box-shadow:
+            4px 4px 8px var(--neu-shadow-dark),
+            -4px -4px 8px var(--neu-shadow-light),
+            0 0 12px var(--accent-glow);
+    }
+    .btn-primary:hover {
+        background: var(--accent-hover);
+        box-shadow:
+            6px 6px 12px var(--neu-shadow-dark-strong),
+            -6px -6px 12px var(--neu-shadow-light-strong),
+            0 0 20px var(--accent-glow);
+        transform: translateY(-1px);
+    }
+    .btn-primary:active {
+        box-shadow: var(--shadow-pressed);
+        transform: translateY(0);
+    }
+    .btn-primary:disabled {
+        @apply opacity-40 cursor-not-allowed;
+        transform: none;
+        box-shadow: none;
+        background: var(--neu-surface-3);
+    }
+
+    /* ── Secondary Button ────────────────── */
+    .btn-secondary {
+        @apply flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-medium transition-all duration-300;
+        background: var(--neu-surface);
+        color: var(--text-primary);
+        box-shadow: var(--shadow-raised-sm);
+    }
+    .btn-secondary:hover {
+        box-shadow: var(--shadow-hover);
+        transform: translateY(-1px);
+    }
+    .btn-secondary:active {
+        box-shadow: var(--shadow-pressed);
+        transform: translateY(0);
+    }
+
+    /* ── Card ─────────────────────────────── */
+    .card {
+        background: var(--neu-surface);
+        box-shadow: var(--shadow-raised);
+        border-radius: 16px;
+        overflow: hidden;
+        border: none;
+        transition: box-shadow 0.3s ease, transform 0.3s ease;
+    }
+    .card:hover {
+        box-shadow: var(--shadow-hover);
+    }
+    .card-header {
+        @apply px-6 py-4 flex items-center gap-3;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    }
+    .card-body {
+        @apply p-6;
+    }
+
+    /* ── Select ───────────────────────────── */
+    select {
+        appearance: none;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23a0a0a8' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 12px center;
+        padding-right: 32px;
+    }
+
+    /* ── Toggle / Switch ──────────────────── */
+    .neu-toggle {
+        @apply relative w-12 h-6 rounded-full cursor-pointer transition-all duration-300;
+        background: var(--neu-base);
+        box-shadow: var(--shadow-inset-sm);
+    }
+    .neu-toggle.active {
+        box-shadow: var(--shadow-inset-sm), 0 0 8px var(--accent-glow);
+    }
+    .neu-toggle .neu-toggle-knob {
+        @apply absolute w-5 h-5 rounded-full top-0.5 left-0.5 transition-all duration-300;
+        background: var(--neu-surface-3);
+        box-shadow: 2px 2px 4px var(--neu-shadow-dark), -1px -1px 3px var(--neu-shadow-light);
+    }
+    .neu-toggle.active .neu-toggle-knob {
+        transform: translateX(24px);
+        background: var(--accent);
+        box-shadow: 0 0 8px var(--accent-glow);
+    }
+
+    /* ── Badge ────────────────────────────── */
+    .neu-badge {
+        @apply inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full;
+        background: var(--neu-surface-2);
+        box-shadow: var(--shadow-raised-sm);
+    }
+}
+
+/* ═══════════════════════════════════════════
+   Animations
+   ═══════════════════════════════════════════ */
+@keyframes neu-pulse {
+    0%, 100% {
+        box-shadow: 0 0 8px var(--accent-glow);
+    }
+    50% {
+        box-shadow: 0 0 20px var(--accent-glow);
+    }
+}
+
+@keyframes fadeInUp {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.animate-neu-pulse {
+    animation: neu-pulse 2s ease-in-out infinite;
+}
+
+.animate-fade-in-up {
+    animation: fadeInUp 0.3s ease-out forwards;
+}
+
+/* ═══════════════════════════════════════════
+   Selection Color
+   ═══════════════════════════════════════════ */
+::selection {
+    background: var(--accent);
+    color: #ffffff;
+}

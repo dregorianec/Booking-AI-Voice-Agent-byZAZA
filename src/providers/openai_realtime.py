@@ -958,6 +958,12 @@ class OpenAIRealtimeProvider(AIProviderInterface):
         if hasattr(self.config, 'max_response_output_tokens') and self.config.max_response_output_tokens:
             session["max_response_output_tokens"] = self.config.max_response_output_tokens
 
+        # GPT Realtime 2 supports configurable reasoning effort. Keep this opt-in
+        # so older realtime models continue to receive the legacy-compatible payload.
+        reasoning_effort = (getattr(self.config, "reasoning_effort", None) or "").strip().lower()
+        if reasoning_effort:
+            session["reasoning"] = {"effort": reasoning_effort}
+
         # Build instructions with audio-forcing prefix
         # CRITICAL: Per OpenAI community reports (Dec 2024), the Realtime API has a bug
         # where modalities can get "stuck" on text-only after any text exchange.
@@ -967,6 +973,11 @@ class OpenAIRealtimeProvider(AIProviderInterface):
             "ALWAYS respond with AUDIO speech, never text-only. "
             "Every response MUST include spoken audio output. "
         )
+        if getattr(self.config, "enable_preambles", None):
+            audio_forcing_prefix += (
+                "Use brief spoken preambles only before tool calls or multi-step checks, "
+                "for example: 'Секунду, проверю.' Do not reveal private reasoning. "
+            )
         
         if self.config.instructions:
             session["instructions"] = audio_forcing_prefix + self.config.instructions

@@ -23,6 +23,14 @@
 - **[Azure Speech Service Setup](Provider-Azure-Setup.md)** - Azure STT & TTS pipeline adapters
 - **[MiniMax LLM Setup](Provider-MiniMax-Setup.md)** - MiniMax M2.7 LLM via OpenAI-compatible API
 
+## Russian Migration Guides / Русские руководства по миграции
+
+- **[Russian Guides Index (Русские руководства)](guides/ru/README.md)** - Индекс русскоязычных руководств по миграции ИИ-провайдеров
+- **[01. Google Live -> OpenAI Realtime](guides/ru/01-google-live-to-openai-realtime.md)** - Переход на OpenAI Realtime (монолитный режим с инструментами)
+- **[02. Google Live -> Cloud Pipeline](guides/ru/02-google-live-to-cloud-pipeline.md)** - Настройка облачного модульного пайплайна (STT + LLM + TTS)
+- **[03. Cloud -> Local vLLM (SSH)](guides/ru/03-cloud-to-local-vllm-ssh.md)** - Переход на локальный vLLM (через SSH) и локальные STT/TTS
+- **[04. Custom tools: PMS API + hotel info file](guides/ru/04-custom-tools-pms-and-hotel-info.md)** - Свои tools: запрос в PMS `/bookings` и справка из локального файла
+
 ## Local AI & GPU Setup
 
 - **[Fully Local Setup](LOCAL_ONLY_SETUP.md)** - Canonical guide: CPU-only, GPU, and split-server topologies

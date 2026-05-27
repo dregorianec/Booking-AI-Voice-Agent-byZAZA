@@ -7,10 +7,34 @@ import os
 import re
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from src.mcp.stdio_framing import decode_frame, encode_message
+
+
+_ROOMS: Dict[str, Dict[str, Any]] = {
+    "101": {"room_number": "101", "room_type": "Standard Twin", "capacity": 2, "floor": 1, "nightly_rate": 90},
+    "102": {"room_number": "102", "room_type": "Standard Double", "capacity": 2, "floor": 1, "nightly_rate": 95},
+    "201": {"room_number": "201", "room_type": "Deluxe King", "capacity": 2, "floor": 2, "nightly_rate": 150},
+    "202": {"room_number": "202", "room_type": "Deluxe King", "capacity": 2, "floor": 2, "nightly_rate": 150},
+    "301": {"room_number": "301", "room_type": "Family Suite", "capacity": 4, "floor": 3, "nightly_rate": 230},
+}
+
+
+_HOTEL_INFO: Dict[str, str] = {
+    "name": "Бутик-отель Ava Rooms",
+    "address": "Москва, Тверская улица, дом 7",
+    "check_in": "Заезд с 15:00.",
+    "check_out": "Выезд до 12:00.",
+    "breakfast": "Завтрак подается с 07:00 до 11:00 в ресторане на первом этаже.",
+    "parking": "Есть охраняемая подземная парковка, стоимость 800 рублей в сутки.",
+    "wifi": "Wi-Fi бесплатный на всей территории отеля, пароль можно получить на ресепшене.",
+    "pets": "Маленькие животные допускаются по предварительному согласованию с отелем.",
+    "spa": "Спа-зона работает ежедневно с 10:00 до 22:00, запись через ресепшен.",
+    "restaurant": "Ресторан открыт с 07:00 до 23:00, room service доступен до 22:30.",
+}
 
 
 _GUESTS: Dict[str, Dict[str, Any]] = {
@@ -36,6 +60,7 @@ _BOOKINGS: Dict[str, Dict[str, Any]] = {
         "status": "confirmed",
         "arrival_date": "2026-05-02",
         "departure_date": "2026-05-05",
+        "room_number": "201",
         "room_type": "Deluxe King",
         "guests": 2,
     },
@@ -44,8 +69,27 @@ _BOOKINGS: Dict[str, Dict[str, Any]] = {
         "status": "pending",
         "arrival_date": "2026-05-03",
         "departure_date": "2026-05-04",
+        "room_number": "101",
         "room_type": "Standard Twin",
         "guests": 1,
+    },
+    "walkin_7001": {
+        "booking_id": "BK-7001",
+        "status": "confirmed",
+        "arrival_date": "2026-05-10",
+        "departure_date": "2026-05-15",
+        "room_number": "102",
+        "room_type": "Standard Double",
+        "guests": 2,
+    },
+    "walkin_7002": {
+        "booking_id": "BK-7002",
+        "status": "confirmed",
+        "arrival_date": "2026-05-12",
+        "departure_date": "2026-05-18",
+        "room_number": "301",
+        "room_type": "Family Suite",
+        "guests": 4,
     },
 }
 
@@ -97,10 +141,138 @@ def _digits(value: str) -> str:
     return re.sub(r"\D+", "", str(value or ""))
 
 
+def _parse_date(value: str) -> datetime:
+    return datetime.strptime(str(value or "").strip(), "%Y-%m-%d")
+
+
+def _ranges_overlap(start_a: str, end_a: str, start_b: str, end_b: str) -> bool:
+    try:
+        a_start = _parse_date(start_a)
+        a_end = _parse_date(end_a)
+        b_start = _parse_date(start_b)
+        b_end = _parse_date(end_b)
+    except ValueError:
+        return False
+    return a_start < b_end and b_start < a_end
+
+
+def _validate_stay(arrival_date: str, departure_date: str) -> Optional[str]:
+    try:
+        arrival = _parse_date(arrival_date)
+        departure = _parse_date(departure_date)
+    except ValueError:
+        return "Пожалуйста, назовите даты в формате год-месяц-день, например 2026-05-10."
+    if departure <= arrival:
+        return "Дата выезда должна быть позже даты заезда."
+    return None
+
+
+def _pseudo_bookings() -> List[Dict[str, Any]]:
+    return _read_jsonl("pseudo_bookings.txt", limit=100)
+
+
+def _all_bookings() -> List[Dict[str, Any]]:
+    items = list(_BOOKINGS.values())
+    for booking in _pseudo_bookings():
+        if isinstance(booking, dict):
+            items.append(booking)
+    return items
+
+
+def _bookings_for_range(arrival_date: str, departure_date: str) -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    for booking in _all_bookings():
+        if _ranges_overlap(
+            arrival_date,
+            departure_date,
+            str(booking.get("arrival_date") or ""),
+            str(booking.get("departure_date") or ""),
+        ):
+            out.append(booking)
+    return out
+
+
+def _available_rooms(arrival_date: str, departure_date: str) -> List[Dict[str, Any]]:
+    occupied_numbers = {
+        str(item.get("room_number") or "")
+        for item in _bookings_for_range(arrival_date, departure_date)
+        if item.get("room_number")
+    }
+    return [room for number, room in sorted(_ROOMS.items()) if number not in occupied_numbers]
+
+
+def _room_label(room: Dict[str, Any]) -> str:
+    return f"{room['room_number']} ({room['room_type']})"
+
+
 def _voice_result(spoken: str, **structured: Any) -> Dict[str, Any]:
     data = {"spoken": spoken}
     data.update(structured)
     return {"content": [{"type": "text", "text": spoken}], "structured": data}
+
+
+def pms_get_bookings(date_from: str, date_to: str) -> Dict[str, Any]:
+    """Mock PMS `/bookings` read-only lookup by dates."""
+    validation_error = _validate_stay(date_from, date_to)
+    if validation_error:
+        return _voice_result(validation_error, ok=False, error=validation_error)
+
+    occupied = _bookings_for_range(date_from, date_to)
+    occupied_rooms = [
+        {
+            "room_number": str(item.get("room_number") or ""),
+            "room_type": str(item.get("room_type") or ""),
+            "arrival_date": str(item.get("arrival_date") or ""),
+            "departure_date": str(item.get("departure_date") or ""),
+            "status": str(item.get("status") or ""),
+        }
+        for item in occupied
+        if item.get("room_number")
+    ]
+    free_rooms = _available_rooms(date_from, date_to)
+    free_labels = ", ".join(_room_label(room) for room in free_rooms) or "нет"
+    occupied_labels = ", ".join(
+        f"{item['room_number']} ({item['room_type']})" for item in occupied_rooms
+    ) or "нет"
+    spoken = (
+        f"С {date_from} по {date_to} заняты номера: {occupied_labels}. "
+        f"Свободны: {free_labels}."
+    )
+    return _voice_result(
+        spoken,
+        ok=True,
+        mock_endpoint="/bookings",
+        date_from=date_from,
+        date_to=date_to,
+        occupied_rooms=occupied_rooms,
+        free_rooms=free_rooms,
+    )
+
+
+def get_hotel_general_info(topic: str = "all") -> Dict[str, Any]:
+    normalized = str(topic or "all").strip().lower()
+    aliases = {
+        "заезд": "check_in",
+        "выезд": "check_out",
+        "завтрак": "breakfast",
+        "парковка": "parking",
+        "адрес": "address",
+        "вайфай": "wifi",
+        "wi-fi": "wifi",
+        "животные": "pets",
+        "спа": "spa",
+        "ресторан": "restaurant",
+    }
+    key = aliases.get(normalized, normalized)
+    if key in _HOTEL_INFO:
+        spoken = _HOTEL_INFO[key]
+    else:
+        spoken = (
+            f"{_HOTEL_INFO['name']}: {_HOTEL_INFO['address']}. "
+            f"{_HOTEL_INFO['check_in']} {_HOTEL_INFO['check_out']} "
+            f"{_HOTEL_INFO['breakfast']} {_HOTEL_INFO['parking']}"
+        )
+    return _voice_result(spoken, topic=topic or "all", hotel_info=_HOTEL_INFO)
 
 
 def lookup_guest_by_phone(phone: str) -> Dict[str, Any]:
@@ -145,7 +317,7 @@ def lookup_booking(phone: str = "", name: str = "", booking_id: str = "") -> Dic
     spoken = (
         f"Бронь {booking['booking_id']} {status_label}: "
         f"с {booking['arrival_date']} по {booking['departure_date']}, "
-        f"номер {booking['room_type']}, гостей {booking['guests']}."
+        f"номер {booking.get('room_number', 'не указан')} ({booking['room_type']}), гостей {booking['guests']}."
     )
     return _voice_result(spoken, found=True, booking=booking, guest=guest)
 
@@ -156,43 +328,87 @@ def check_room_availability(
     guests: int = 1,
     room_type: str = "",
 ) -> Dict[str, Any]:
-    room_label = room_type or "Standard"
-    options = [
-        {
-            "room_type": room_label,
-            "available": True,
-            "nightly_rate": 120,
-            "currency": "EUR",
-        },
-        {
-            "room_type": "Deluxe King",
-            "available": True,
-            "nightly_rate": 180,
-            "currency": "EUR",
-        },
+    validation_error = _validate_stay(arrival_date, departure_date)
+    if validation_error:
+        return _voice_result(validation_error, available=False, error=validation_error)
+    requested_type = str(room_type or "").strip().lower()
+    free_rooms = [
+        room for room in _available_rooms(arrival_date, departure_date)
+        if int(room.get("capacity") or 1) >= int(guests or 1)
+        and (not requested_type or requested_type in str(room.get("room_type") or "").lower())
     ]
+    if not free_rooms:
+        spoken = (
+            f"На даты с {arrival_date} по {departure_date} подходящих свободных номеров нет. "
+            "Я не могу оформить бронь на занятый номер."
+        )
+        return _voice_result(spoken, available=False, arrival_date=arrival_date, departure_date=departure_date, options=[])
+    first = free_rooms[0]
     spoken = (
-        f"I found availability from {arrival_date} to {departure_date}. "
-        f"The best option is {options[0]['room_type']} at {options[0]['nightly_rate']} euros per night."
+        f"С {arrival_date} по {departure_date} доступны номера: "
+        f"{', '.join(_room_label(room) for room in free_rooms)}. "
+        f"Самый недорогой вариант — номер {first['room_number']} за {first['nightly_rate']} евро за ночь."
     )
-    return _voice_result(spoken, arrival_date=arrival_date, departure_date=departure_date, guests=guests, options=options)
+    return _voice_result(
+        spoken,
+        available=True,
+        arrival_date=arrival_date,
+        departure_date=departure_date,
+        guests=guests,
+        options=free_rooms,
+    )
 
 
 def create_booking_request(
-    guest: Dict[str, Any],
-    arrival_date: str,
-    departure_date: str,
+    guest: Optional[Dict[str, Any]] = None,
+    arrival_date: str = "",
+    departure_date: str = "",
+    room_number: str = "",
     preferences: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    request_id = f"REQ-{int(time.time())}"
-    name = str((guest or {}).get("name") or "the guest")
-    spoken = f"I created booking request {request_id} for {name}. The front desk can confirm final availability."
+    validation_error = _validate_stay(arrival_date, departure_date)
+    if validation_error:
+        return _voice_result(validation_error, created=False, error=validation_error)
+    room = _ROOMS.get(str(room_number or "").strip())
+    if not room:
+        spoken = "Для тестовой записи нужен конкретный существующий номер, например 101, 201 или 301."
+        return _voice_result(spoken, created=False, reason="missing_or_unknown_room")
+    if room not in _available_rooms(arrival_date, departure_date):
+        spoken = (
+            f"Номер {room['room_number']} уже занят на даты с {arrival_date} по {departure_date}. "
+            "Я не могу создать бронь на занятый номер."
+        )
+        return _voice_result(spoken, created=False, reason="room_occupied", room=room)
+
+    request_id = f"PSEUDO-{int(time.time())}-{room['room_number']}"
+    name = str((guest or {}).get("name") or "гость")
+    record = {
+        "booking_id": request_id,
+        "status": "pseudo_created",
+        "guest": guest or {"name": name},
+        "guest_name": name,
+        "arrival_date": arrival_date,
+        "departure_date": departure_date,
+        "room_number": room["room_number"],
+        "room_type": room["room_type"],
+        "guests": int((guest or {}).get("guests") or 1),
+        "preferences": preferences or {},
+        "created_at": int(time.time()),
+    }
+    _append_jsonl("pseudo_bookings.txt", record)
+    _append_jsonl("booking_requests.txt", record)
+    spoken = (
+        f"Готово, тестовая запись {request_id} создана для {name}: "
+        f"номер {room['room_number']} с {arrival_date} по {departure_date}."
+    )
     return _voice_result(
         spoken,
         request_id=request_id,
-        guest=guest or {},
+        created=True,
+        guest=guest or {"name": name},
         arrival_date=arrival_date,
         departure_date=departure_date,
+        room=room,
         preferences=preferences or {},
         confirmation_required=False,
     )
@@ -261,6 +477,33 @@ def _tools_list() -> Dict[str, Any]:
     return {
         "tools": [
             {
+                "name": "pms_get_bookings",
+                "description": "Read-only mock PMS /bookings lookup by date range. Returns occupied and free room numbers.",
+                "inputSchema": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "properties": {
+                        "date_from": {"type": "string", "description": "Start date YYYY-MM-DD"},
+                        "date_to": {"type": "string", "description": "End date YYYY-MM-DD"},
+                    },
+                    "required": ["date_from", "date_to"],
+                },
+            },
+            {
+                "name": "get_hotel_general_info",
+                "description": "Get general hotel information such as address, breakfast, parking, Wi-Fi, pets, spa, or restaurant.",
+                "inputSchema": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "properties": {
+                        "topic": {
+                            "type": "string",
+                            "description": "Optional topic: address, breakfast, parking, wifi, pets, spa, restaurant, check_in, check_out, or all.",
+                        }
+                    },
+                },
+            },
+            {
                 "name": "lookup_guest_by_phone",
                 "description": "Look up a hotel guest profile by caller phone or extension.",
                 "inputSchema": {
@@ -285,7 +528,7 @@ def _tools_list() -> Dict[str, Any]:
             },
             {
                 "name": "check_room_availability",
-                "description": "Check demo hotel room availability for dates, guest count, and room type.",
+                "description": "Check mock hotel room availability for dates, guest count, and room type. Use before creating a booking.",
                 "inputSchema": {
                     "type": "object",
                     "additionalProperties": False,
@@ -300,17 +543,18 @@ def _tools_list() -> Dict[str, Any]:
             },
             {
                 "name": "create_booking_request",
-                "description": "Create a safe demo booking request; does not directly modify a real PMS booking.",
+                "description": "Create a pseudo booking in a local text file only after availability was checked and a concrete free room number was chosen.",
                 "inputSchema": {
                     "type": "object",
                     "additionalProperties": False,
                     "properties": {
                         "guest": {"type": "object"},
-                        "arrival_date": {"type": "string"},
-                        "departure_date": {"type": "string"},
+                        "arrival_date": {"type": "string", "description": "YYYY-MM-DD"},
+                        "departure_date": {"type": "string", "description": "YYYY-MM-DD"},
+                        "room_number": {"type": "string", "description": "Concrete free room number, for example 101 or 201"},
                         "preferences": {"type": "object"},
                     },
-                    "required": ["guest", "arrival_date", "departure_date"],
+                    "required": ["arrival_date", "departure_date", "room_number"],
                 },
             },
             {
@@ -375,6 +619,10 @@ def _tools_list() -> Dict[str, Any]:
 
 def _handle_call(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     args = arguments or {}
+    if name == "pms_get_bookings":
+        return pms_get_bookings(str(args.get("date_from") or ""), str(args.get("date_to") or ""))
+    if name == "get_hotel_general_info":
+        return get_hotel_general_info(str(args.get("topic") or "all"))
     if name == "lookup_guest_by_phone":
         return lookup_guest_by_phone(str(args.get("phone") or ""))
     if name == "lookup_booking":
@@ -391,6 +639,7 @@ def _handle_call(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             args.get("guest") if isinstance(args.get("guest"), dict) else {},
             str(args.get("arrival_date") or ""),
             str(args.get("departure_date") or ""),
+            str(args.get("room_number") or ""),
             args.get("preferences") if isinstance(args.get("preferences"), dict) else None,
         )
     if name == "create_frontdesk_task":
